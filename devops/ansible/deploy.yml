@@ -1,0 +1,50 @@
+- name: Deploy LinkOps to Ubuntu container
+  hosts: app
+  gather_facts: false
+
+  vars:
+    repo_url: "https://github.com/AyushAgrawal2004/LINKOPS.git"
+
+  tasks:
+    - name: 1. Install Python (needed by Ansible)
+      raw: apt-get update && apt-get install -y python3
+
+    - name: 2. Install Git, Node.js, npm, and build tools
+      apt:
+        name: [git, nodejs, npm, build-essential, procps]
+        state: present
+
+    - name: 3. Pull LinkOps code from GitHub
+      git:
+        repo: "{{ repo_url }}"
+        dest: /opt/linkops
+        version: HEAD
+
+    - name: 4. Create backend .env file
+      copy:
+        dest: /opt/linkops/server/.env
+        content: |
+          PORT=5001
+          MONGO_URI=mongodb://linkops-mongo:27017/linkops
+          JWT_SECRET=linkops_secret_key
+          CLIENT_URL=http://localhost:5173
+          BASE_URL=http://localhost:5001
+          NODE_ENV=development
+
+    - name: 5. Create frontend .env file
+      copy:
+        dest: /opt/linkops/client/.env
+        content: |
+          VITE_API_URL=http://localhost:5001
+
+    - name: 6. Install dependencies and start Backend + Frontend
+      shell: |
+        cd /opt/linkops/server && npm install
+        pkill -f "node server.js" || true
+        nohup node server.js </dev/null >/tmp/server.log 2>&1 &
+
+        cd /opt/linkops/client && npm install
+        pkill -f "vite" || true
+        nohup npm run dev -- --host 0.0.0.0 </dev/null >/tmp/client.log 2>&1 &
+      args:
+        executable: /bin/bash
